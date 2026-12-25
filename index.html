@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Books Library</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-hover: #273549;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 2rem 1rem;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 { font-size: 1.6rem; font-weight: 700; }
+
+    .controls {
+      display: flex;
+      gap: 0.5rem;
+      flex: 1;
+      max-width: 360px;
+    }
+
+    input[type="search"] {
+      width: 100%;
+      padding: 0.55rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input[type="search"]:focus { border-color: var(--accent); }
+
+    .breadcrumbs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .breadcrumbs button {
+      background: none;
+      border: none;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 0.9rem;
+      padding: 0;
+    }
+
+    .breadcrumbs button:hover { text-decoration: underline; }
+
+    .status {
+      padding: 2rem;
+      text-align: center;
+      color: var(--muted);
+      background: var(--surface);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .status.error { color: #fca5a5; border-color: #7f1d1d; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.85rem;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .card:hover {
+      background: var(--surface-hover);
+      border-color: #475569;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .icon { font-size: 1.5rem; line-height: 1; flex-shrink: 0; }
+
+    .meta { min-width: 0; flex: 1; }
+
+    .title {
+      font-weight: 600;
+      font-size: 0.98rem;
+      word-break: break-word;
+    }
+
+    .details {
+      margin-top: 0.25rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .badge {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      padding: 0.05rem 0.4rem;
+      border-radius: 4px;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+    }
+
+    .actions {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .btn {
+      flex: 1;
+      text-align: center;
+      text-decoration: none;
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      transition: background 0.15s;
+    }
+
+    .btn:hover { background: #334155; }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Books Library</h1>
+      <div class="controls">
+        <input type="search" id="search" placeholder="Search books..." autocomplete="off" />
+      </div>
+    </header>
+
+    <nav id="breadcrumbs" class="breadcrumbs"></nav>
+    <main id="content">
+      <div class="status">Loading books...</div>
+    </main>
+  </div>
+
+  <script>
+    // Leave owner and repo blank to auto-detect when hosted on GitHub Pages.
+    // Fill them in manually if testing locally or using a custom domain.
+    const CONFIG = {
+      owner: "",
+      repo: "",
+      branch: "main",
+      rootFolder: "books"
+    };
+
+    const contentEl = document.getElementById("content");
+    const breadcrumbsEl = document.getElementById("breadcrumbs");
+    const searchEl = document.getElementById("search");
+
+    let currentItems = [];
+    let currentPath = CONFIG.rootFolder;
+
+    function detectRepo() {
+      if (CONFIG.owner && CONFIG.repo) {
+        return { owner: CONFIG.owner, repo: CONFIG.repo };
+      }
+      const host = window.location.hostname;
+      if (host.endsWith(".github.io")) {
+        const owner = host.split(".")[0];
+        const pathParts = window.location.pathname.split("/").filter(Boolean);
+        const repo = pathParts[0] || `${owner}.github.io`;
+        return { owner, repo };
+      }
+      return null;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function encodePath(path) {
+      return path.split("/").map(encodeURIComponent).join("/");
+    }
+
+    function formatSize(bytes) {
+      if (!bytes) return "";
+      const units = ["B", "KB", "MB", "GB"];
+      let i = 0;
+      let val = bytes;
+      while (val >= 1024 && i < units.length - 1) {
+        val /= 1024;
+        i++;
+      }
+      return `${val.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    function getExt(filename) {
+      const idx = filename.lastIndexOf(".");
+      return idx > 0 ? filename.slice(idx + 1).toLowerCase() : "";
+    }
+
+    function getIcon(item) {
+      if (item.type === "dir") return "📁";
+      const ext = getExt(item.name);
+      if (ext === "pdf") return "📕";
+      if (["epub", "mobi", "azw3"].includes(ext)) return "📘";
+      if (["txt", "md"].includes(ext)) return "📄";
+      return "📚";
+    }
+
+    function renderBreadcrumbs(path) {
+      const parts = path.split("/");
+      breadcrumbsEl.innerHTML = "";
+
+      parts.forEach((part, index) => {
+        const targetPath = parts.slice(0, index + 1).join("/");
+        if (index > 0) {
+          const sep = document.createElement("span");
+          sep.textContent = "/";
+          breadcrumbsEl.appendChild(sep);
+        }
+
+        if (index === parts.length - 1) {
+          const span = document.createElement("span");
+          span.textContent = part;
+          breadcrumbsEl.appendChild(span);
+        } else {
+          const btn = document.createElement("button");
+          btn.textContent = part;
+          btn.onclick = () => loadFolder(targetPath);
+          breadcrumbsEl.appendChild(btn);
+        }
+      });
+    }
+
+    function renderItems(items) {
+      const query = searchEl.value.trim().toLowerCase();
+      const filtered = items.filter((item) =>
+        item.name.toLowerCase().includes(query)
+      );
+
+      if (filtered.length === 0) {
+        contentEl.innerHTML = `<div class="status">No matching books found.</div>`;
+        return;
+      }
+
+      const grid = document.createElement("div");
+      grid.className = "grid";
+
+      filtered.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const ext = getExt(item.name);
+        const relativeUrl = `./${encodePath(item.path)}`;
+        const isReadableInBrowser = ["pdf", "txt", "md", "html"].includes(ext);
+
+        if (item.type === "dir") {
+          card.innerHTML = `
+            <div class="card-top">
+              <div class="icon">${getIcon(item)}</div>
+              <div class="meta">
+                <div class="title">${escapeHtml(item.name)}</div>
+                <div class="details"><span class="badge">Folder</span></div>
+              </div>
+            </div>
+            <div class="actions">
+              <button class="btn btn-primary">Open Folder</button>
+            </div>
+          `;
+          card.querySelector("button").onclick = () => loadFolder(item.path);
+        } else {
+          const readBtn = isReadableInBrowser
+            ? `<a class="btn btn-primary" href="${relativeUrl}" target="_blank" rel="noopener">Read</a>`
+            : "";
+
+          card.innerHTML = `
+            <div class="card-top">
+              <div class="icon">${getIcon(item)}</div>
+              <div class="meta">
+                <div class="title">${escapeHtml(item.name)}</div>
+                <div class="details">
+                  ${ext ? `<span class="badge">${escapeHtml(ext)}</span>` : ""}
+                  <span>${formatSize(item.size)}</span>
+                </div>
+              </div>
+            </div>
+            <div class="actions">
+              ${readBtn}
+              <a class="btn ${readBtn ? "" : "btn-primary"}" href="${relativeUrl}" download="${escapeHtml(item.name)}">Download</a>
+            </div>
+          `;
+        }
+
+        grid.appendChild(card);
+      });
+
+      contentEl.innerHTML = "";
+      contentEl.appendChild(grid);
+    }
+
+    async function loadFolder(path) {
+      currentPath = path;
+      searchEl.value = "";
+      renderBreadcrumbs(path);
+      contentEl.innerHTML = `<div class="status">Loading ${escapeHtml(path)}...</div>`;
+
+      const repoInfo = detectRepo();
+      if (!repoInfo) {
+        contentEl.innerHTML = `
+          <div class="status error">
+            Could not auto-detect GitHub repository.<br>
+            Set <code>CONFIG.owner</code> and <code>CONFIG.repo</code> inside <code>index.html</code>, or deploy to GitHub Pages.
+          </div>`;
+        return;
+      }
+
+      const apiUrl = `https://api.github.com/repos/${repoInfo.owner}/${repoInfo.repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(CONFIG.branch)}`;
+
+      try {
+        const res = await fetch(apiUrl);
+        if (!res.ok) {
+          throw new Error(
+            res.status === 404
+              ? `Folder "${path}" not found (or repository is private).`
+              : `GitHub API error: ${res.status}`
+          );
+        }
+
+        const data = await res.json();
+        if (!Array.isArray(data)) {
+          throw new Error("Expected a folder but received a single file.");
+        }
+
+        // Ignore hidden files like .gitkeep or .DS_Store; sort folders first, then alphabetically
+        currentItems = data
+          .filter((item) => !item.name.startsWith("."))
+          .sort((a, b) => {
+            if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
+            return a.name.localeCompare(b.name, undefined, { numeric: true });
+          });
+
+        renderItems(currentItems);
+      } catch (err) {
+        contentEl.innerHTML = `<div class="status error">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    searchEl.addEventListener("input", () => renderItems(currentItems));
+    loadFolder(CONFIG.rootFolder);
+  </script>
+</body>
+</html>
